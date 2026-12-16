@@ -8,19 +8,19 @@ members = ["crates/*", "crates/mr-imp/vend/rs-async-mrs"]
 exclude = ["vend"]
 
 [workspace.dependencies]
-freya = { version = "0.1.8", path = "vend/freya/crates/freya", features = ["devtools", "log"] }
-# Use the same version as Freya for all of these:
-freya-node-state = { version = "*", path = "vend/freya/crates/state" }
+freya = { path = "vend/freya/crates/freya", features = ["engine"] }
+freya-engine = { path = "vend/freya/crates/freya-engine" }
+freya-testing = { path = "vend/freya/crates/freya-testing" }
+skia_safe = { package = "freya-skia-safe", version = "0.105.0-beta.5", features = ["textlayout", "svg", "webp"] }
 bytes = "*"
 log = "*"
-skia-safe = "*"
-tokio = "*"
+tokio = { version = "*", features = ["rt", "rt-multi-thread", "fs", "sync", "time", "macros"] }
 tracing = "*"
 tracing-subscriber = "*"
 
 # Utils
 async_zip = "0.0.16"
-image = "0.24"
+image = "0.25"
 ron = "0.8.1"
 serde = { version = "1", features = ["derive"] }
 
@@ -29,19 +29,16 @@ library = { package = "see-aug-library", path = "crates/library" }
 mr-imp = { package = "see-aug-mr-imp", path = "crates/mr-imp" }
 
 freya = { workspace = true }
-# Use the same version as Freya for all of these:
-freya-node-state = { workspace = true }
+skia_safe = { workspace = true }
 bytes = { workspace = true }
-dioxus = { version = "*", features = ["macro", "hooks"] }
-dioxus-std = { version = "*", features = ["utils"] }
-skia-safe = { workspace = true }
 log = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
-winit = "*"
 
-# Utils
-arc-swap = "1.6.0"
-boxcar = "0.2.4"
+[dev-dependencies]
+freya-testing = { workspace = true }
 image = { workspace = true }
+
+[profile.dev]
+opt-level = 1

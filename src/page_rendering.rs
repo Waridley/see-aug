@@ -1,105 +1,95 @@
-#![allow(non_snake_case)]
-
-use std::ops::Deref;
-use std::sync::Arc;
-use freya::prelude::*;
-use image::GenericImageView;
-use mr_imp::{MRSFile, PageImage,};
 use crate::annotations::AnnotationCanvas;
-
-#[component]
-pub fn PieceView<'a>(cx: Scope<'a>, width: &'a str, height: &'a str) -> Element {
-	let piece = cx.consume_context::<OpenPiece>();
-	
-	let image_datas = use_ref(cx, || vec![]);
-	
-	piece.as_ref().map(|file| {
-		if image_datas.with(Vec::len) != file.pages.len() {
-			image_datas.write().resize(file.pages.len(), None);
-		}
-		for (i, images) in file.pages.iter().enumerate() {
-			if image_datas.with(|image_datas| image_datas[i].is_none()) {
-				image_datas.with_mut(|image_datas| {
-					image_datas[i] = Some(images.page.as_ref()
-						.map(|img| {
-							match img {
-								PageImage::Png(img) => img.clone(),
-								PageImage::DynImg(img) => img.pixels().flat_map(|(_, _, pixel)| pixel.0).collect::<Vec<_>>(),
-							}
-						})
-						.unwrap());
-				})
-			}
-		}
-	});
-	
-	let mut images = vec![];
-	for data in &*image_datas.read() {
-		let data = data.as_deref().unwrap();
-		let data = bytes_to_data(cx, data);
-		images.push(rsx!(
-			Page {
-				System {
-					image {
-						width: "100%",
-						height: "283",
-						image_data: data,
-					},
-				},
-			},
-			rect {
-				width: "100%",
-				height: "3",
-				background: "transparent",
-			}
-		));
-	}
-	
-	render! {
-		rect {
-			width: *width,
-			height: *height,
-			background: "rgb(20, 20, 20)",
-			ScrollView {
-				theme: theme_with!(ScrollViewTheme {
-					width: "100%".into(),
-					height: "100%".into(),
-				}),
-				images.into_iter(),
-			},
-		}
-	}
-}
-
-#[component]
-pub fn Page<'a>(cx: Scope<'a>, children: Element<'a>) -> Element {
-	render! {
-		AnnotationCanvas {
-			rect {
-				width: "100%",
-				children
-			}
-		}
-	}
-}
-
-#[component]
-pub fn System<'a>(cx: Scope<'a>, children: Element<'a>) -> Element {
-	render! {
-		rect {
-			width: "100%",
-			children
-		}
-	}
-}
+use bytes::Bytes;
+use freya::{
+	elements::image::ImageHandle,
+	engine::prelude::{AlphaType, SkData, SkImage},
+	prelude::*,
+};
+use mr_imp::{MRSFile, PageImage};
+use std::{cell::RefCell, ops::Deref, rc::Rc, sync::Arc};
 
 #[derive(Clone)]
 pub struct OpenPiece(pub Arc<MRSFile>);
 
 impl Deref for OpenPiece {
 	type Target = MRSFile;
-	
+
 	fn deref(&self) -> &Self::Target {
 		&*self.0
+	}
+}
+
+fn page_image_handle(image: &PageImage) -> Option<ImageHandle> {
+	match image {
+		PageImage::Png(bytes) => {
+			let data = unsafe { SkData::new_bytes(bytes.as_slice()) };
+			let sk_image = SkImage::from_encoded(data)?;
+			Some(ImageHandle::new(sk_image, Bytes::from(bytes.clone())))
+		}
+		PageImage::DynImg(img) => {
+			let rgba = img.to_rgba8();
+			let (width, height) = (rgba.width(), rgba.height());
+			let bytes = Bytes::from(rgba.into_raw());
+			ImageHandle::from_rgba(width, height, bytes, AlphaType::Unpremul)
+		}
+	}
+}
+
+pub fn piece_view(piece: OpenPiece) -> impl IntoElement {
+	let image_datas = use_hook(|| Rc::new(RefCell::new(Vec::<Option<ImageHandle>>::new())));
+	{
+		let mut datas = image_datas.borrow_mut();
+		if datas.len() != piece.pages.len() {
+			datas.resize(piece.pages.len(), None);
+		}
+		for (i, images) in piece.pages.iter().enumerate() {
+			if datas[i].is_none() {
+				datas[i] = images.page.as_ref().ok().and_then(page_image_handle);
+			}
+		}
+	}
+
+	let pages = {
+		let datas = image_datas.borrow();
+		datas
+			.iter()
+			.enumerate()
+			.filter_map(|(_index, data)| {
+				let image = data.clone()?;
+				Some(Page { image }.into_element())
+			})
+			.collect::<Vec<_>>()
+	};
+
+	rect().expanded().background((20, 20, 20)).child(
+		ScrollView::new()
+			.width(Size::fill())
+			.height(Size::fill())
+			.child(rect().width(Size::fill()).vertical().children(pages)),
+	)
+}
+
+#[derive(PartialEq, Clone)]
+struct Page {
+	image: ImageHandle,
+}
+
+impl Component for Page {
+	fn render(&self) -> impl IntoElement {
+		rect()
+			.width(Size::fill())
+			.vertical()
+			.child(
+				AnnotationCanvas {
+					children: ElementChildren::Owned(vec![image(self.image.clone())
+						.width(Size::fill())
+						.height(Size::px(283.))
+						.aspect_ratio(AspectRatio::Min)
+						.into_element()]),
+					fill: false,
+				}
+				.into_element(),
+			)
+			.child(rect().width(Size::fill()).height(Size::px(3.)))
 	}
 }

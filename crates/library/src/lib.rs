@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use image::DynamicImage;
 use serde::{Deserialize, Serialize};
 
-pub type SkiaImage = skia_safe::Image;
+pub type SkiaImage = freya_engine::prelude::SkImage;
 
 #[derive(Debug)]
 pub struct Piece {

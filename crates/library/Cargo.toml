@@ -10,4 +10,4 @@ async_zip = { workspace = true }
 image = { workspace = true }
 ron = { workspace = true }
 serde = { workspace = true }
-skia-safe = { workspace = true }
+freya-engine = { workspace = true }
